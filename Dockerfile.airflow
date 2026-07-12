@@ -1,0 +1,12 @@
+FROM apache/airflow:2.8.4-python3.11
+
+USER airflow
+
+ENV PIPX_HOME=/home/airflow/.local/pipx
+ENV PIPX_BIN_DIR=/home/airflow/.local/bin
+ENV PATH=/home/airflow/.local/bin:${PATH}
+
+# Install dbt in an isolated pipx environment to avoid mutating Airflow's runtime deps.
+RUN python -m pip install --user --no-cache-dir pipx \
+    && /home/airflow/.local/bin/pipx install dbt-core==1.11.11 \
+    && /home/airflow/.local/bin/pipx inject dbt-core dbt-snowflake==1.11.6

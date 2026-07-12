@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# Environment and secrets
+.env
+.env.*
+
+# Airflow and dbt generated files
+logs/
+agentic_data_remediation_poc/logs/
+agentic_data_remediation_poc/target/
+agentic_data_remediation_poc/dbt_packages/
+
+# Local data and cache
+*.sqlite
+*.db

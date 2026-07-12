@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: stg_transactions
+    description: Staging model for raw transaction records.
+    columns:
+      - name: transaction_id
+        description: Unique transaction identifier.
+        tests:
+          - unique
+          - not_null
+      - name: amount
+        description: Transaction amount cast to a decimal type.
+        tests:
+          - positive_amount

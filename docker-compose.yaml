@@ -1,0 +1,90 @@
+x-airflow-common: &airflow-common
+  image: local/airflow-dbt:2.8.4
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  user: "${AIRFLOW_UID:-50000}:0"
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__FERNET_KEY: "b9g8Q9K8m1mQp4L8j0k2r9X1w6V5yT3u2s1r0qP8n7M="
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
+    AIRFLOW_UID: "${AIRFLOW_UID:-50000}"
+    _AIRFLOW_WWW_USER_USERNAME: "${_AIRFLOW_WWW_USER_USERNAME:-admin}"
+    _AIRFLOW_WWW_USER_PASSWORD: "${_AIRFLOW_WWW_USER_PASSWORD:-admin}"
+    _AIRFLOW_WWW_USER_FIRSTNAME: "${_AIRFLOW_WWW_USER_FIRSTNAME:-Airflow}"
+    _AIRFLOW_WWW_USER_LASTNAME: "${_AIRFLOW_WWW_USER_LASTNAME:-Admin}"
+    _AIRFLOW_WWW_USER_EMAIL: "${_AIRFLOW_WWW_USER_EMAIL:-admin@example.com}"
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./logs:/opt/airflow/logs
+    - ./plugins:/opt/airflow/plugins
+    - ./agentic_data_remediation_poc:/opt/airflow/dbt/agentic_data_remediation_poc
+    - ${HOME}/.dbt:/home/airflow/.dbt:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: airflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow-init
+    command: >
+      bash -lc "airflow db migrate &&
+      airflow users create
+      --username \"$${_AIRFLOW_WWW_USER_USERNAME}\"
+      --password \"$${_AIRFLOW_WWW_USER_PASSWORD}\"
+      --firstname \"$${_AIRFLOW_WWW_USER_FIRSTNAME}\"
+      --lastname \"$${_AIRFLOW_WWW_USER_LASTNAME}\"
+      --role Admin
+      --email \"$${_AIRFLOW_WWW_USER_EMAIL}\" || true"
+    environment:
+      <<: *airflow-common-env
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: airflow-webserver
+    command: >
+      bash -lc "exec airflow webserver"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: airflow-scheduler
+    command: >
+      bash -lc "exec airflow scheduler"
+    restart: unless-stopped
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-db-volume:
